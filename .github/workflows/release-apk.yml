@@ -73,8 +73,37 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\n\r ' | base64 --decode > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            python3 - <<'PY'
+          import base64, json, os, sys
+
+          raw = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").strip()
+          if (raw.startswith('"') and raw.endswith('"')) or (raw.startswith("'") and raw.endswith("'")):
+              raw = raw[1:-1].strip()
+
+          if raw.startswith("{"):
+              content = raw.encode("utf-8")
+              mode = "raw JSON"
+          else:
+              cleaned = "".join(raw.split()).replace("-", "+").replace("_", "/")
+              pad = (-len(cleaned)) % 4
+              cleaned += "=" * pad
+              try:
+                  content = base64.b64decode(cleaned, validate=False)
+              except Exception as e:
+                  print(f"::error::GOOGLE_SERVICES_JSON_BASE64 could not be decoded as Base64: {e}")
+                  sys.exit(1)
+              mode = "Base64"
+
+          try:
+              json.loads(content.decode("utf-8"))
+          except Exception:
+              print("::error::GOOGLE_SERVICES_JSON_BASE64 is neither valid JSON nor valid Base64-encoded JSON. Please paste the full app/google-services.json content or its valid Base64 string.")
+              sys.exit(1)
+
+          with open("app/google-services.json", "wb") as f:
+              f.write(content)
+          print(f"Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret ({mode}).")
+          PY
           elif [ -f app/google-services.json ]; then
             echo "Using repository app/google-services.json."
           else
@@ -149,7 +178,21 @@ jobs:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           KEYSTORE_FILE="$RUNNER_TEMP/my-upload-key.jks"
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_FILE"
+          export KEYSTORE_FILE
+          python3 - <<'PY'
+          import base64, os, sys
+
+          raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "").strip()
+          cleaned = "".join(raw.split()).replace("-", "+").replace("_", "/")
+          cleaned += "=" * ((-len(cleaned)) % 4)
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception:
+              print("::error::RELEASE_KEYSTORE_BASE64 is not valid Base64.")
+              sys.exit(1)
+          with open(os.environ["KEYSTORE_FILE"], "wb") as f:
+              f.write(data)
+          PY
           echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
 
       - name: Prepare debug keystore
