@@ -16,10 +16,15 @@ on:
           - release
           - debug
       version_tag:
-        description: 'Optional GitHub Release tag (e.g. v1.0.0). Leave empty to upload artifact only.'
+        description: 'GitHub Release tag (e.g. v1.0.0). Leave empty to auto-use v1.0.<run_number>.'
         required: false
         type: string
         default: ''
+      publish_release:
+        description: 'Publish APK directly to the GitHub Releases tab'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -124,6 +129,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_BUILD_TYPE: ${{ github.event.inputs.build_type }}
           INPUT_VERSION_TAG: ${{ github.event.inputs.version_tag }}
+          INPUT_PUBLISH_RELEASE: ${{ github.event.inputs.publish_release }}
           RUN_NUMBER: ${{ github.run_number }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -156,8 +162,12 @@ jobs:
             RELEASE_TAG="$REF_NAME"
             SHOULD_RELEASE="true"
             ARTIFACT_LABEL="$RELEASE_TAG"
-          elif [ -n "$INPUT_VERSION_TAG" ]; then
-            RELEASE_TAG="$INPUT_VERSION_TAG"
+          elif [ "${INPUT_PUBLISH_RELEASE:-true}" = "true" ]; then
+            if [ -n "$INPUT_VERSION_TAG" ]; then
+              RELEASE_TAG="$INPUT_VERSION_TAG"
+            else
+              RELEASE_TAG="v1.0.${RUN_NUMBER}"
+            fi
             SHOULD_RELEASE="true"
             ARTIFACT_LABEL="$RELEASE_TAG"
           else
@@ -200,10 +210,10 @@ jobs:
         run: |
           if [ -f debug.keystore ]; then
             echo "Using existing debug.keystore."
-          elif [ -s debug.keystore.base64 ]; then
-            tr -d '\n\r ' < debug.keystore.base64 | base64 --decode > debug.keystore
+          elif [ -s debug.keystore.base64 ] && tr -d '\n\r ' < debug.keystore.base64 | base64 --decode > debug.keystore 2>/dev/null; then
             echo "Decoded debug.keystore from debug.keystore.base64."
           else
+            rm -f debug.keystore
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -255,8 +265,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.release_tag }}
-          name: IMEI চেকার ${{ steps.meta.outputs.release_tag }}
-          prerelease: ${{ steps.meta.outputs.build_mode == 'debug' }}
+          target_commitish: ${{ github.sha }}
+          name: IMEI চেকার ${{ steps.meta.outputs.release_tag }} (${{ steps.meta.outputs.build_mode }})
+          prerelease: false
           generate_release_notes: true
           body: |
             ## IMEI চেকার (${{ steps.meta.outputs.release_tag }})
