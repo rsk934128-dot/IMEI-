@@ -1,0 +1,6 @@
+{
+  "name": "IMEI চেকার",
+  "description": "বৈধভাবে IMEI নম্বর যাচাই (Luhn চেকসাম), ডিভাইসের তথ্য দেখা এবং IMEI নিরাপত্তা নির্দেশিকা অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

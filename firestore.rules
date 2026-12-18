@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Helper Functions ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidImei15(val) {
+      return val is string && val.matches('^[0-9]{15}$');
+    }
+
+    function isValidOptionalImei(val) {
+      return val is string && (val.size() == 0 || val.matches('^[0-9]{15}$'));
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidPhoneRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 60 &&
+        (!('brandModel' in data) || (data.brandModel is string && data.brandModel.size() <= 80)) &&
+        isValidImei15(data.imei1) &&
+        (!('imei2' in data) || isValidOptionalImei(data.imei2)) &&
+        data.imei1Valid is bool &&
+        (!('imei2Valid' in data) || data.imei2Valid is bool) &&
+        (!('purchaseDate' in data) || (data.purchaseDate is string && data.purchaseDate.size() <= 30)) &&
+        (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 60)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.recordStatus in ['SAFE', 'LOST'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidImeiHistoryItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidImei15(data.digits) &&
+        data.luhnValid is bool &&
+        data.rbiAuthority is string && data.rbiAuthority.size() >= 1 && data.rbiAuthority.size() <= 100 &&
+        (!('sourceLabel' in data) || (data.sourceLabel is string && data.sourceLabel.size() <= 60)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChecklistState(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.checklistType in ['BUY_USED', 'LOST_GD'] &&
+        data.completedStepIds is list &&
+        data.completedStepIds.size() <= 30 &&
+        (data.completedStepIds.size() == 0 || data.completedStepIds[0] is string) &&
+        (!('caseNote' in data) || (data.caseNote is string && data.caseNote.size() <= 300)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ---- User-Scoped Subcollections ----
+    match /users/{userId} {
+      // Subcollection: Saved Phone Records
+      match /phone_records/{recordId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(recordId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(recordId) &&
+          incoming().keys().hasAll(['userId', 'deviceLabel', 'imei1', 'imei1Valid', 'recordStatus', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'deviceLabel', 'brandModel', 'imei1', 'imei2',
+            'imei1Valid', 'imei2Valid', 'purchaseDate', 'invoiceNumber',
+            'notes', 'recordStatus', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidPhoneRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(recordId) &&
+          isValidPhoneRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Edit full record details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deviceLabel', 'brandModel', 'imei1', 'imei2',
+              'imei1Valid', 'imei2Valid', 'purchaseDate', 'invoiceNumber',
+              'notes', 'recordStatus', 'updatedAt'
+            ]) ||
+            // Action: Toggle lost/safe status
+            incoming().diff(existing()).affectedKeys().hasOnly(['recordStatus', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(recordId);
+      }
+
+      // Subcollection: Secure IMEI Verification History
+      match /imei_history/{historyId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(historyId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(historyId) &&
+          incoming().keys().hasAll(['userId', 'digits', 'luhnValid', 'rbiAuthority', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'digits', 'luhnValid', 'rbiAuthority',
+            'sourceLabel', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidImeiHistoryItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(historyId) &&
+          isValidImeiHistoryItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'luhnValid', 'rbiAuthority', 'sourceLabel', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(historyId);
+      }
+
+      // Subcollection: Interactive Checklist Progress
+      match /checklist_states/{checklistId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(checklistId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(checklistId) &&
+          incoming().keys().hasAll(['userId', 'checklistType', 'completedStepIds', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'checklistType', 'completedStepIds',
+            'caseNote', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidChecklistState(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(checklistId) &&
+          isValidChecklistState(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().checklistType == existing().checklistType &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Update checked steps and optional case note
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedStepIds', 'caseNote', 'updatedAt']) ||
+            // Action: Update checked steps only
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedStepIds', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(checklistId);
+      }
+    }
+  }
+}

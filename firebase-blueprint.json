@@ -1,0 +1,154 @@
+{
+  "entities": {
+    "PhoneRecord": {
+      "title": "Phone Record",
+      "description": "User-saved phone ownership record with dual IMEI, purchase details, invoice reference, and safe/lost status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Human-friendly device name (1 to 60 characters)."
+        },
+        "brandModel": {
+          "type": "string",
+          "description": "Optional phone brand and model (up to 80 characters)."
+        },
+        "imei1": {
+          "type": "string",
+          "description": "Primary 15-digit IMEI number."
+        },
+        "imei2": {
+          "type": "string",
+          "description": "Optional secondary 15-digit IMEI number or empty string."
+        },
+        "imei1Valid": {
+          "type": "boolean",
+          "description": "Luhn checksum validation result for IMEI 1."
+        },
+        "imei2Valid": {
+          "type": "boolean",
+          "description": "Luhn checksum validation result for IMEI 2."
+        },
+        "purchaseDate": {
+          "type": "string",
+          "description": "Optional purchase date string (up to 30 characters)."
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "description": "Optional invoice or cash memo reference (up to 60 characters)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes such as shop name, warranty, or GD reference (up to 300 characters)."
+        },
+        "recordStatus": {
+          "type": "string",
+          "enum": ["SAFE", "LOST"],
+          "description": "Ownership status of the phone record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on mutation via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "deviceLabel", "imei1", "imei1Valid", "recordStatus", "createdAt", "updatedAt"]
+    },
+    "ImeiHistoryItem": {
+      "title": "IMEI History Item",
+      "description": "Saved 15-digit IMEI validation history entry for the signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "digits": {
+          "type": "string",
+          "description": "15-digit IMEI number."
+        },
+        "luhnValid": {
+          "type": "boolean",
+          "description": "Whether the 15-digit IMEI passed the Luhn checksum."
+        },
+        "rbiAuthority": {
+          "type": "string",
+          "description": "GSMA Reporting Body Identifier origin description."
+        },
+        "sourceLabel": {
+          "type": "string",
+          "description": "Optional source tag or note (up to 60 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on mutation via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "digits", "luhnValid", "rbiAuthority", "createdAt", "updatedAt"]
+    },
+    "ChecklistState": {
+      "title": "Checklist State",
+      "description": "Persisted completion progress and notes for an interactive checklist.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "checklistType": {
+          "type": "string",
+          "enum": ["BUY_USED", "LOST_GD"],
+          "description": "Checklist template identifier."
+        },
+        "completedStepIds": {
+          "type": "array",
+          "description": "Bounded list of completed step identifier strings (max 30 items)."
+        },
+        "caseNote": {
+          "type": "string",
+          "description": "Optional user note such as GD number, police station, or seller info (up to 300 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on mutation via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "checklistType", "completedStepIds", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/phone_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PhoneRecord" },
+      "description": "Private user-owned saved phone records for ownership proof and emergency GD filing."
+    },
+    "/users/{userId}/imei_history/{historyId}": {
+      "schema": { "$ref": "#/entities/ImeiHistoryItem" },
+      "description": "Private user-owned IMEI validation history entries."
+    },
+    "/users/{userId}/checklist_states/{checklistId}": {
+      "schema": { "$ref": "#/entities/ChecklistState" },
+      "description": "Private user-owned interactive checklist states (buying used phone or lost phone GD/block)."
+    }
+  }
+}
