@@ -252,6 +252,36 @@ jobs:
           (cd dist && sha256sum "$APK_FILENAME" > "${APK_FILENAME}.sha256")
           ls -lh dist/
 
+      - name: Extract APK signing SHA-1 & SHA-256 fingerprints
+        id: cert
+        env:
+          APK_FILENAME: ${{ steps.meta.outputs.apk_filename }}
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          SHA1_FMT="N/A"
+          SHA256_FMT="N/A"
+          if [ -n "$APKSIGNER" ]; then
+            OUT="$("$APKSIGNER" verify --print-certs "dist/$APK_FILENAME" 2>/dev/null || true)"
+            RAW_SHA1="$(printf '%s\n' "$OUT" | grep -m1 'SHA-1 digest:' | awk '{print toupper($NF)}')"
+            RAW_SHA256="$(printf '%s\n' "$OUT" | grep -m1 'SHA-256 digest:' | awk '{print toupper($NF)}')"
+            if [ -n "$RAW_SHA1" ]; then
+              SHA1_FMT="$(printf '%s' "$RAW_SHA1" | sed 's/../&:/g; s/:$//')"
+            fi
+            if [ -n "$RAW_SHA256" ]; then
+              SHA256_FMT="$(printf '%s' "$RAW_SHA256" | sed 's/../&:/g; s/:$//')"
+            fi
+          fi
+          echo "sha1=$SHA1_FMT" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256_FMT" >> "$GITHUB_OUTPUT"
+          {
+            echo "### APK Signing Certificate"
+            echo "- **SHA-1:** \`$SHA1_FMT\`"
+            echo "- **SHA-256:** \`$SHA256_FMT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Signing SHA-1:   $SHA1_FMT"
+          echo "Signing SHA-256: $SHA256_FMT"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -275,6 +305,10 @@ jobs:
             - **ফাইল:** `${{ steps.meta.outputs.apk_filename }}`
             - **বিল্ড ধরন:** `${{ steps.meta.outputs.build_mode }}`
             - **যাচাই চেকসাম:** `${{ steps.meta.outputs.apk_filename }}.sha256`
+
+            ### Firebase Google Sign-In এর জন্য APK সার্টিফিকেট
+            - **SHA-1:** `${{ steps.cert.outputs.sha1 }}`
+            - **SHA-256:** `${{ steps.cert.outputs.sha256 }}`
 
             > **নোট:** `debug` বিল্ড কেবল পরীক্ষামূলক/প্রাথমিক ব্যবহারের জন্য। চূড়ান্ত `release` APK তৈরি করতে রিপোজিটরির GitHub Secrets-এ `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD` ও `KEY_PASSWORD` যোগ করুন (বিস্তারিত `README.md`-তে)।
           files: |
