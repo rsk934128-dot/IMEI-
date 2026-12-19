@@ -58,9 +58,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontFamily
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.getAuthDiagnosticInfo
 import com.example.auth.onGoogleSignInClicked
 import com.example.ui.theme.HeroDeepTeal
 import com.example.ui.theme.HeroEmeraldGlow
@@ -78,6 +90,8 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingSession by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    val diagnostics = remember(context) { getAuthDiagnosticInfo(context) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -255,9 +269,11 @@ fun AuthScreen(
                         onAuthError = { msg ->
                             isLoading = false
                             errorMessage = msg
+                            showDiagnostics = true
                         },
-                        onAuthCancelled = {
+                        onAuthCancelled = { msg ->
                             isLoading = false
+                            errorMessage = msg
                         }
                     )
                 },
@@ -301,6 +317,101 @@ fun AuthScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
+
+            // Expandable sign-in diagnostic & APK SHA-1 helper
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showDiagnostics = !showDiagnostics }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("auth_diagnostics_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "লগইনে সমস্যা হচ্ছে? (সিস্টেম তথ্য ও SHA-1)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = if (showDiagnostics) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = "সিস্টেম তথ্য দেখুন",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showDiagnostics) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Package: ${diagnostics.packageName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                text = "Firebase: ${if (diagnostics.isFirebaseConfigured) "সংযুক্ত" else "google-services.json পাওয়া যায়নি"}  •  Web Client ID: ${if (diagnostics.hasWebClientId) "আছে" else "নেই"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (diagnostics.isFirebaseConfigured && diagnostics.hasWebClientId) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
+                            )
+                            val sha1 = diagnostics.apkSha1
+                            if (sha1 != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = "এই APK-এর SHA-1 (Firebase-এ যুক্ত করুন):",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = sha1,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("APK SHA-1", sha1))
+                                                Toast.makeText(context, "SHA-1 কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.testTag("copy_apk_sha1_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("SHA-1 কপি করুন")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
