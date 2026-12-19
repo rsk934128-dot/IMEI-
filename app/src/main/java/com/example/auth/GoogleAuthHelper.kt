@@ -1,6 +1,5 @@
 package com.example.auth
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -14,6 +13,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -40,13 +40,11 @@ data class AuthDiagnosticInfo(
     val apkSha1: String?
 )
 
-@SuppressLint("DiscouragedApi")
 private fun Context.getDefaultWebClientId(): String? {
-    val resId = resources.getIdentifier("default_web_client_id", "string", packageName)
-    if (resId == 0) return null
     return try {
-        getString(resId).takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
+        getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+        Log.w(AUTH_TAG, "Unable to resolve default_web_client_id", e)
         null
     }
 }
@@ -143,6 +141,16 @@ fun attemptAutoSignIn(
     }
 }
 
+internal fun normalizeCancellationDetail(rawMessage: String?): String =
+    rawMessage?.trim().takeIf { !it.isNullOrEmpty() } ?: "No message"
+
+internal fun isSignInConfigError(detail: String): Boolean =
+    detail.contains("developer", ignoreCase = true) ||
+        detail.contains("28444") ||
+        detail.contains("10:") ||
+        detail.contains("reauth", ignoreCase = true) ||
+        detail.contains("sha", ignoreCase = true)
+
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
@@ -153,7 +161,7 @@ fun onGoogleSignInClicked(
     useBottomSheetFallback: Boolean = false
 ) {
     if (FirebaseApp.getApps(context).isEmpty()) {
-        onAuthError("Firebase কনফিগারেশন (google-services.json) পাওয়া যায়নি।")
+        onAuthError(context.getString(R.string.auth_error_firebase_missing))
         return
     }
     if (Firebase.auth.currentUser != null) {
@@ -161,11 +169,11 @@ fun onGoogleSignInClicked(
         return
     }
     val activity = context.findActivity() ?: run {
-        onAuthError("সাইন-ইন শুরু করতে Activity পাওয়া যায়নি।")
+        onAuthError(context.getString(R.string.auth_error_activity_missing))
         return
     }
     val clientId = context.getDefaultWebClientId() ?: run {
-        onAuthError("Google Sign-In Web Client ID (default_web_client_id) পাওয়া যায়নি।")
+        onAuthError(context.getString(R.string.auth_error_client_id_missing))
         return
     }
 
@@ -193,35 +201,47 @@ fun onGoogleSignInClicked(
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("অপ্রত্যাশিত ক্রেডেনশিয়াল ধরন পাওয়া গেছে: ${credential.type}")
+                onAuthError(context.getString(R.string.auth_error_unexpected_credential, credential.type))
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In cancelled or rejected: ${e.message}", e)
-            val detail = e.message?.trim().takeIf { !it.isNullOrEmpty() } ?: "No message"
-            val looksLikeConfigError = detail.contains("developer", ignoreCase = true) ||
-                detail.contains("28444") ||
-                detail.contains("10:") ||
-                detail.contains("reauth", ignoreCase = true) ||
-                detail.contains("sha", ignoreCase = true)
-            if (looksLikeConfigError) {
-                onAuthError("Google Sign-In কনফিগারেশন ত্রুটি: $detail")
+            Log.w(AUTH_TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
+            val detail = normalizeCancellationDetail(e.message)
+            if (isSignInConfigError(detail)) {
+                onAuthError(context.getString(R.string.auth_error_config_mismatch, detail))
             } else {
-                onAuthCancelled("সাইন-ইন বাতিল হয়েছে বা Play Services অনুমোদন দেয়নি।\nকারণ: $detail")
+                onAuthCancelled(context.getString(R.string.auth_error_cancelled, detail))
             }
         } catch (e: NoCredentialException) {
             Log.e(AUTH_TAG, "No Google credential available", e)
-            onAuthError("কোনো Google অ্যাকাউন্ট পাওয়া যায়নি বা SHA-1 মিলেনি (${e.localizedMessage ?: "NoCredentialException"})।")
+            onAuthError(
+                context.getString(
+                    R.string.auth_error_no_credential,
+                    e.localizedMessage ?: "NoCredentialException"
+                )
+            )
         } catch (e: GetCredentialException) {
             Log.e(AUTH_TAG, "Credential Manager error: ${e.type}", e)
-            onAuthError("Google Sign-In ব্যর্থ (${e.type}): ${e.localizedMessage ?: "অজানা ত্রুটি"}")
+            onAuthError(
+                context.getString(
+                    R.string.auth_error_credential_failed,
+                    e.type,
+                    e.localizedMessage ?: context.getString(R.string.auth_error_generic)
+                )
+            )
         } catch (e: FirebaseAuthException) {
             Log.e(AUTH_TAG, "Firebase Auth error: ${e.errorCode}", e)
-            onAuthError("Firebase সাইন-ইন ব্যর্থ (${e.errorCode}): ${e.localizedMessage ?: "পুনরায় চেষ্টা করুন।"}")
+            onAuthError(
+                context.getString(
+                    R.string.auth_error_firebase_failed,
+                    e.errorCode,
+                    e.localizedMessage ?: context.getString(R.string.auth_error_generic)
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "সাইন-ইন করা যায়নি। পুনরায় চেষ্টা করুন।")
+            onAuthError(e.localizedMessage ?: context.getString(R.string.auth_error_generic))
         }
     }
 }

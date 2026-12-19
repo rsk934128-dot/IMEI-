@@ -112,7 +112,8 @@ jobs:
           elif [ -f app/google-services.json ]; then
             echo "Using repository app/google-services.json."
           else
-            echo "::warning::app/google-services.json not found. Firebase features will be disabled in this APK."
+            echo "::error::app/google-services.json not found. Set the GOOGLE_SERVICES_JSON_BASE64 GitHub Secret so R.string.default_web_client_id and Google Sign-In are generated."
+            exit 1
           fi
 
       - name: Run core unit tests

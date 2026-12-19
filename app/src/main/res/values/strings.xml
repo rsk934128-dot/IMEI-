@@ -40,4 +40,14 @@
     <string name="copied_imei">IMEI নম্বর কপি করা হয়েছে</string>
     <string name="dialer_unavailable">এই ডিভাইসে ডায়ালার অ্যাপ পাওয়া যায়নি</string>
     <string name="settings_unavailable">সেটিংস স্ক্রিন খোলা যায়নি</string>
+    <string name="auth_error_firebase_missing">Firebase কনফিগারেশন (google-services.json) পাওয়া যায়নি।</string>
+    <string name="auth_error_activity_missing">সাইন-ইন শুরু করতে Activity পাওয়া যায়নি।</string>
+    <string name="auth_error_client_id_missing">Google Sign-In Web Client ID (default_web_client_id) পাওয়া যায়নি।</string>
+    <string name="auth_error_unexpected_credential">অপ্রত্যাশিত ক্রেডেনশিয়াল ধরন পাওয়া গেছে: %1$s</string>
+    <string name="auth_error_config_mismatch">Google Sign-In কনফিগারেশন ত্রুটি: %1$s</string>
+    <string name="auth_error_cancelled">সাইন-ইন বাতিল হয়েছে বা Play Services অনুমোদন দেয়নি।\nকারণ: %1$s</string>
+    <string name="auth_error_no_credential">কোনো Google অ্যাকাউন্ট পাওয়া যায়নি বা SHA-1 মিলেনি (%1$s)।</string>
+    <string name="auth_error_credential_failed">Google Sign-In ব্যর্থ (%1$s): %2$s</string>
+    <string name="auth_error_firebase_failed">Firebase সাইন-ইন ব্যর্থ (%1$s): %2$s</string>
+    <string name="auth_error_generic">সাইন-ইন করা যায়নি। পুনরায় চেষ্টা করুন।</string>
 </resources>
