@@ -144,11 +144,16 @@ fun attemptAutoSignIn(
 internal fun normalizeCancellationDetail(rawMessage: String?): String =
     rawMessage?.trim().takeIf { !it.isNullOrEmpty() } ?: "No message"
 
+internal fun isAccountReauthError(detail: String): Boolean =
+    detail.contains("reauth", ignoreCase = true) ||
+        detail.contains("[16]") ||
+        detail.contains("16:")
+
 internal fun isSignInConfigError(detail: String): Boolean =
     detail.contains("developer", ignoreCase = true) ||
         detail.contains("28444") ||
         detail.contains("10:") ||
-        detail.contains("reauth", ignoreCase = true) ||
+        isAccountReauthError(detail) ||
         detail.contains("sha", ignoreCase = true)
 
 fun onGoogleSignInClicked(
@@ -195,6 +200,16 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
+            // Reset stale Credential Manager session state when retrying with the alternate chooser
+            if (useBottomSheetFallback) {
+                try {
+                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                } catch (clearError: CancellationException) {
+                    throw clearError
+                } catch (clearError: Exception) {
+                    Log.w(AUTH_TAG, "Unable to clear stale credential state before fallback: ${clearError.message}")
+                }
+            }
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
@@ -206,10 +221,16 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
             val detail = normalizeCancellationDetail(e.message)
-            if (isSignInConfigError(detail)) {
-                onAuthError(context.getString(R.string.auth_error_config_mismatch, detail))
-            } else {
-                onAuthCancelled(context.getString(R.string.auth_error_cancelled, detail))
+            when {
+                isAccountReauthError(detail) -> {
+                    onAuthError(context.getString(R.string.auth_error_reauth_failed, detail))
+                }
+                isSignInConfigError(detail) -> {
+                    onAuthError(context.getString(R.string.auth_error_config_mismatch, detail))
+                }
+                else -> {
+                    onAuthCancelled(context.getString(R.string.auth_error_cancelled, detail))
+                }
             }
         } catch (e: NoCredentialException) {
             Log.e(AUTH_TAG, "No Google credential available", e)

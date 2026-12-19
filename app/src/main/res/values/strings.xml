@@ -45,11 +45,13 @@
     <string name="auth_error_client_id_missing">Google Sign-In Web Client ID (default_web_client_id) পাওয়া যায়নি।</string>
     <string name="auth_error_unexpected_credential">অপ্রত্যাশিত ক্রেডেনশিয়াল ধরন পাওয়া গেছে: %1$s</string>
     <string name="auth_error_config_mismatch">Google Sign-In কনফিগারেশন ত্রুটি: %1$s</string>
+    <string name="auth_error_reauth_failed">Google অ্যাকাউন্ট যাচাই ব্যর্থ (%1$s)। নিচের এই APK-এর SHA-1 ফিঙ্গারপ্রিন্ট Firebase Console-এ (com.aistudio.imeichecker.qtxmvk) যুক্ত আছে কি না মিলিয়ে নিন। SHA-1 যুক্ত থাকলে ইন্টারনেট সংযোগ যাচাই করে নিচের \'বিকল্প পদ্ধতি\' দিয়ে আবার চেষ্টা করুন।</string>
     <string name="auth_error_cancelled">সাইন-ইন বাতিল হয়েছে বা Play Services অনুমোদন দেয়নি।\nকারণ: %1$s</string>
     <string name="auth_error_no_credential">কোনো Google অ্যাকাউন্ট পাওয়া যায়নি বা SHA-1 মিলেনি (%1$s)।</string>
     <string name="auth_error_credential_failed">Google Sign-In ব্যর্থ (%1$s): %2$s</string>
     <string name="auth_error_firebase_failed">Firebase সাইন-ইন ব্যর্থ (%1$s): %2$s</string>
     <string name="auth_error_generic">সাইন-ইন করা যায়নি। পুনরায় চেষ্টা করুন।</string>
+    <string name="auth_sha1_tip">টিপস: প্রতিটি নতুন বিল্ডে আলাদা কীস্টোর ব্যবহার হলে SHA-1 বদলে যায়। নিচের SHA-1 Firebase-এ যোগ করলে বা একই কীস্টোর ব্যবহার করলে স্থায়ীভাবে সমাধান হবে।</string>
     <string name="cd_export_gd_pdf">প্রিন্টযোগ্য GD PDF তৈরি করুন</string>
     <string name="cd_hardware_tests">হার্ডওয়্যার টেস্ট টুলস</string>
     <string name="cd_close_hardware_test">টেস্ট স্ক্রিন বন্ধ করুন</string>

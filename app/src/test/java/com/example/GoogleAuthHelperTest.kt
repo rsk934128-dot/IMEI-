@@ -9,6 +9,7 @@ import com.example.auth.attemptAutoSignIn
 import com.example.auth.findActivity
 import com.example.auth.getAuthDiagnosticInfo
 import com.example.auth.getInstalledApkSha1
+import com.example.auth.isAccountReauthError
 import com.example.auth.isSignInConfigError
 import com.example.auth.normalizeCancellationDetail
 import com.example.auth.onGoogleSignInClicked
@@ -61,6 +62,11 @@ class GoogleAuthHelperTest {
                 .contains("28444")
         )
         assertTrue(
+            context.getString(R.string.auth_error_reauth_failed, "[16] Account reauth failed.")
+                .contains("[16] Account reauth failed.")
+        )
+        assertTrue(context.getString(R.string.auth_sha1_tip).isNotBlank())
+        assertTrue(
             context.getString(R.string.auth_error_cancelled, "activity is cancelled by the user.")
                 .contains("activity is cancelled by the user.")
         )
@@ -100,10 +106,14 @@ class GoogleAuthHelperTest {
         assertEquals("No message", normalizeCancellationDetail("   "))
         assertEquals("cancelled", normalizeCancellationDetail("  cancelled  "))
 
+        assertTrue(isAccountReauthError("[16] Account reauth failed."))
+        assertTrue(isAccountReauthError("16: reauth required"))
+        assertFalse(isAccountReauthError("activity is cancelled by the user."))
         assertTrue(isSignInConfigError("Developer console is not set up correctly"))
         assertTrue(isSignInConfigError("[28444] Developer error"))
         assertTrue(isSignInConfigError("Status code 10: mismatch"))
         assertTrue(isSignInConfigError("Reauth failed"))
+        assertTrue(isSignInConfigError("[16] Account reauth failed."))
         assertTrue(isSignInConfigError("SHA-1 fingerprint missing"))
         assertFalse(isSignInConfigError("activity is cancelled by the user."))
         assertFalse(isSignInConfigError("No message"))

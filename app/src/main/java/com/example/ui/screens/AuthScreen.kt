@@ -38,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,13 +64,15 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.auth.attemptAutoSignIn
 import com.example.auth.getAuthDiagnosticInfo
 import com.example.auth.onGoogleSignInClicked
 import com.example.ui.theme.HeroDeepTeal
@@ -88,25 +89,13 @@ fun AuthScreen(
     val credentialManager = remember { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingSession by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
     val diagnostics = remember(context) { getAuthDiagnosticInfo(context) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            scope = scope,
-            onAuthSuccess = {
-                isCheckingSession = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingSession = false
-            }
-        )
-    }
+    // Existing Firebase sessions enter MainScreen directly from MainActivity.
+    // Avoid auto-launching Credential Manager on startup so devices without
+    // One Tap support or with stale Play Services state never fail prematurely.
 
     Box(
         modifier = modifier
@@ -238,22 +227,38 @@ fun AuthScreen(
 
             if (errorMessage != null) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center
-                        )
-                        TextButton(
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(20.dp)
+                            )
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedButton(
                             onClick = {
                                 errorMessage = null
                                 isLoading = true
@@ -278,13 +283,21 @@ fun AuthScreen(
                                     useBottomSheetFallback = true
                                 )
                             },
-                            enabled = !isLoading && !isCheckingSession,
-                            modifier = Modifier.testTag("google_sign_in_fallback_button")
+                            enabled = !isLoading,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.45f)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("google_sign_in_fallback_button")
                         ) {
                             Text(
                                 text = "বিকল্প পদ্ধতিতে সাইন-ইন চেষ্টা করুন",
                                 color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -317,14 +330,14 @@ fun AuthScreen(
                         }
                     )
                 },
-                enabled = !isLoading && !isCheckingSession,
+                enabled = !isLoading,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
                     .testTag("google_sign_in_button")
             ) {
-                if (isLoading || isCheckingSession) {
+                if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -332,7 +345,7 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (isCheckingSession) "যাচাই করা হচ্ছে..." else "সাইন-ইন হচ্ছে...",
+                        text = "সাইন-ইন হচ্ছে...",
                         style = MaterialTheme.typography.titleSmall
                     )
                 } else {
@@ -425,8 +438,10 @@ fun AuthScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = sha1,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                                lineHeight = 16.sp
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         TextButton(
@@ -445,6 +460,11 @@ fun AuthScreen(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("SHA-1 কপি করুন")
                                         }
+                                        Text(
+                                            text = stringResource(R.string.auth_sha1_tip),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }
