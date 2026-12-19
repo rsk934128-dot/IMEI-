@@ -50,4 +50,7 @@
     <string name="auth_error_credential_failed">Google Sign-In ব্যর্থ (%1$s): %2$s</string>
     <string name="auth_error_firebase_failed">Firebase সাইন-ইন ব্যর্থ (%1$s): %2$s</string>
     <string name="auth_error_generic">সাইন-ইন করা যায়নি। পুনরায় চেষ্টা করুন।</string>
+    <string name="cd_export_gd_pdf">প্রিন্টযোগ্য GD PDF তৈরি করুন</string>
+    <string name="cd_hardware_tests">হার্ডওয়্যার টেস্ট টুলস</string>
+    <string name="cd_close_hardware_test">টেস্ট স্ক্রিন বন্ধ করুন</string>
 </resources>

@@ -53,6 +53,15 @@ object ImeiValidator {
         return raw.filter { it.isDigit() }.take(15)
     }
 
+    fun formatForDisplay(raw: String): String {
+        val cleaned = raw.filter { it.isDigit() }
+        return if (cleaned.length == 15) {
+            "${cleaned.substring(0, 2)} ${cleaned.substring(2, 8)} ${cleaned.substring(8, 14)} ${cleaned.substring(14)}"
+        } else {
+            cleaned
+        }
+    }
+
     fun analyze(rawInput: String): ImeiAnalysisResult {
         val cleaned = rawInput.filter { it.isDigit() }
 

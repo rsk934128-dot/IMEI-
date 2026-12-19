@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,11 +78,15 @@ import com.example.R
 import com.example.data.BatteryDiagnostics
 import com.example.data.BatteryTempState
 import com.example.data.DiagnosticsProvider
+import com.example.data.FullscreenHardwareTest
+import com.example.data.HardwareTestId
+import com.example.data.HardwareTestStatus
 import com.example.data.NetworkDiagnostics
 import com.example.data.RealDeviceInfo
 import com.example.data.SensorDiagnosticItem
 import com.example.data.SpecItem
 import com.example.data.StorageMetric
+import com.example.ui.components.HardwareTestsSection
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StatusInvalidAccent
 import com.example.ui.theme.StatusInvalidBgDark
@@ -101,16 +107,22 @@ import com.example.ui.theme.StatusWarningFgLight
 @Composable
 fun DeviceScreen(
     deviceInfo: RealDeviceInfo?,
+    hardwareTestResults: Map<HardwareTestId, HardwareTestStatus>,
+    onMarkHardwareTest: (HardwareTestId, HardwareTestStatus) -> Unit,
+    onResetHardwareTests: () -> Unit,
+    onLaunchFullscreenTest: (FullscreenHardwareTest) -> Unit,
+    onFeedback: (String) -> Unit,
     onRefreshClick: () -> Unit,
     onCopySummaryClick: (String) -> Unit,
     onCopyText: (label: String, value: String, feedback: String) -> Unit,
     onOpenSettingsClick: () -> Unit,
+    onShareText: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (deviceInfo == null) return
 
     val context = LocalContext.current
-    var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0: System & ID, 1: Battery & Network, 2: Sensors
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0: System & ID, 1: Hardware Tests, 2: Battery & Network, 3: Sensors
     var diagnostics by remember { mutableStateOf(DiagnosticsProvider.loadAll(context)) }
 
     // Live battery updates via ACTION_BATTERY_CHANGED broadcast
@@ -147,6 +159,7 @@ fun DeviceScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -154,7 +167,6 @@ fun DeviceScreen(
                     selected = selectedSection == 0,
                     onClick = { selectedSection = 0 },
                     modifier = Modifier
-                        .weight(1f)
                         .height(48.dp)
                         .testTag("device_tab_system"),
                     label = { Text("সিস্টেম ও ID", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
@@ -163,16 +175,22 @@ fun DeviceScreen(
                     selected = selectedSection == 1,
                     onClick = { selectedSection = 1 },
                     modifier = Modifier
-                        .weight(1f)
                         .height(48.dp)
-                        .testTag("device_tab_diagnostics"),
-                    label = { Text("ব্যাটারি/নেট", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                        .testTag("device_tab_hardware_tests"),
+                    label = { Text("হার্ডওয়্যার টেস্ট", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                 )
                 FilterChip(
                     selected = selectedSection == 2,
                     onClick = { selectedSection = 2 },
                     modifier = Modifier
-                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("device_tab_diagnostics"),
+                    label = { Text("ব্যাটারি/নেট", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                )
+                FilterChip(
+                    selected = selectedSection == 3,
+                    onClick = { selectedSection = 3 },
+                    modifier = Modifier
                         .height(48.dp)
                         .testTag("device_tab_sensors"),
                     label = {
@@ -196,12 +214,21 @@ fun DeviceScreen(
                     },
                     onOpenSettingsClick = onOpenSettingsClick
                 )
-                1 -> BatteryAndNetworkSection(
+                1 -> HardwareTestsSection(
+                    deviceName = deviceInfo.displayName,
+                    testResults = hardwareTestResults,
+                    onMarkStatus = onMarkHardwareTest,
+                    onResetTests = onResetHardwareTests,
+                    onLaunchFullscreenTest = onLaunchFullscreenTest,
+                    onShareReport = onShareText,
+                    onFeedback = onFeedback
+                )
+                2 -> BatteryAndNetworkSection(
                     battery = diagnostics.battery,
                     network = diagnostics.network,
                     onRefreshAll = ::refreshAll
                 )
-                2 -> SensorsSection(
+                3 -> SensorsSection(
                     sensors = diagnostics.sensors,
                     onRefreshAll = ::refreshAll
                 )

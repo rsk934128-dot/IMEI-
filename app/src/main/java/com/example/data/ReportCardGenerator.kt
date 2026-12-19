@@ -63,7 +63,7 @@ object ReportCardGenerator {
     fun generateSingleReportCard(context: Context, result: ImeiAnalysisResult): Bitmap {
         val bodyFont = bodyTypeface(context)
         val monoFont = monoTypeface(context)
-        val height = 1120
+        val height = 1320
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -198,6 +198,15 @@ object ReportCardGenerator {
             size = 24f,
             typeface = bodyFont
         )
+        y += 64f
+        drawQrVerificationBlock(
+            canvas = canvas,
+            left = innerLeft,
+            right = innerRight,
+            y = y,
+            payload = QrCodeGenerator.buildSingleImeiPayload(result),
+            bodyFont = bodyFont
+        )
 
         drawFooter(canvas, bodyFont, height - 76f)
         return bitmap
@@ -208,7 +217,7 @@ object ReportCardGenerator {
         val monoFont = monoTypeface(context)
 
         val rowCount = report.checks.size.coerceAtLeast(1)
-        val dynamicHeight = (940 + rowCount * 116).coerceAtLeast(1160)
+        val dynamicHeight = (1160 + rowCount * 116).coerceAtLeast(1380)
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, dynamicHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -313,6 +322,16 @@ object ReportCardGenerator {
             y += maxOf(76f, titleH + detailH + 26f)
         }
 
+        val qrY = (dynamicHeight - 332f).coerceAtLeast(y + 18f)
+        drawQrVerificationBlock(
+            canvas = canvas,
+            left = innerLeft,
+            right = innerRight,
+            y = qrY,
+            payload = QrCodeGenerator.buildBoxMatchPayload(report),
+            bodyFont = bodyFont
+        )
+
         drawFooter(canvas, bodyFont, dynamicHeight - 72f)
         return bitmap
     }
@@ -365,6 +384,56 @@ object ReportCardGenerator {
         drawText(canvas, "IMEI চেকার • ভেরিফিকেশন রিপোর্ট", PADDING, 46f, 820, Color.parseColor("#A7F3D0"), 24f, bodyFont, bold = true)
         drawText(canvas, title, PADDING, 84f, 820, Color.WHITE, 46f, bodyFont, bold = true)
         drawText(canvas, subtitle, PADDING, 152f, 820, Color.parseColor("#D1FAE5"), 26f, bodyFont)
+    }
+
+    private fun drawQrVerificationBlock(
+        canvas: Canvas,
+        left: Float,
+        right: Float,
+        y: Float,
+        payload: String,
+        bodyFont: Typeface
+    ) {
+        val boxHeight = 196f
+        val qrSize = 156
+        val rect = RectF(left, y, right, y + boxHeight)
+        canvas.drawRoundRect(rect, 22f, 22f, paintFill(BG_SURFACE))
+        canvas.drawRoundRect(rect, 22f, 22f, paintStroke(DIVIDER, 2f))
+
+        val qrBitmap = QrCodeGenerator.generateQrBitmap(payload, qrSize)
+        val qrX = left + 22f
+        val qrY = y + (boxHeight - qrSize) / 2f
+        val qrFrame = RectF(qrX - 6f, qrY - 6f, qrX + qrSize + 6f, qrY + qrSize + 6f)
+        canvas.drawRoundRect(qrFrame, 14f, 14f, paintFill(Color.WHITE))
+        canvas.drawRoundRect(qrFrame, 14f, 14f, paintStroke(DIVIDER, 1.5f))
+        if (qrBitmap != null) {
+            canvas.drawBitmap(qrBitmap, qrX, qrY, null)
+            qrBitmap.recycle()
+        }
+
+        val textX = qrX + qrSize + 32f
+        val textW = (right - textX - 24f).toInt()
+        drawText(
+            canvas = canvas,
+            text = "স্ক্যানযোগ্য QR ভেরিফিকেশন",
+            x = textX,
+            y = y + 38f,
+            width = textW,
+            color = TEAL_DARK,
+            size = 28f,
+            typeface = bodyFont,
+            bold = true
+        )
+        drawText(
+            canvas = canvas,
+            text = "যেকোনো ক্যামেরা বা QR স্ক্যানার দিয়ে স্ক্যান করে IMEI নম্বর, ফলাফল ও যাচাইয়ের তারিখ সরাসরি দেখে নিন।",
+            x = textX,
+            y = y + 84f,
+            width = textW,
+            color = TEXT_MUTED,
+            size = 22f,
+            typeface = bodyFont
+        )
     }
 
     private fun drawFooter(canvas: Canvas, bodyFont: Typeface, y: Float) {

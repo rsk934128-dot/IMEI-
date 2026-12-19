@@ -76,14 +76,19 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.auth.signOutUser
+import com.example.data.FullscreenHardwareTest
 import com.example.data.GalleryImeiScanner
+import com.example.data.HardwareTestId
+import com.example.data.HardwareTestStatus
 import com.example.data.ImeiValidator
 import com.example.data.ReportCardGenerator
 import com.example.data.VaultRepository
 import com.example.ui.components.BarcodeScannerOverlay
 import com.example.ui.components.ImeiCandidatePickerDialog
 import com.example.ui.components.ReportCardPreviewDialog
+import com.example.ui.components.ScreenColorTestOverlay
 import com.example.ui.components.ThanaMapOverlay
+import com.example.ui.components.TouchGridTestOverlay
 import com.example.ui.screens.CheckerScreen
 import com.example.ui.screens.ChecklistScreen
 import com.example.ui.screens.DeviceScreen
@@ -130,6 +135,8 @@ fun MainScreen(
     val coroutineScope = rememberCoroutineScope()
     var showSignOutDialog by remember { mutableStateOf(false) }
     var showThanaMap by remember { mutableStateOf(false) }
+    var activeHardwareTest by remember { mutableStateOf<FullscreenHardwareTest?>(null) }
+    var hardwareTestResults by remember { mutableStateOf<Map<HardwareTestId, HardwareTestStatus>>(emptyMap()) }
     var activeScanRequest by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
     var isScanningGallery by remember { mutableStateOf(false) }
     var pendingGalleryMode by remember { mutableStateOf<String>("single") } // "single", "box", "callback"
@@ -544,6 +551,19 @@ fun MainScreen(
                                 onDeleteRecord = vaultViewModel::deleteRecord,
                                 onCopyText = { value, msg -> copyToClipboard("IMEI", value, msg) },
                                 onShareGdSummary = ::shareText,
+                                onSharePdf = { uri, label ->
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/pdf"
+                                        putExtra(Intent.EXTRA_SUBJECT, label)
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    try {
+                                        context.startActivity(Intent.createChooser(intent, "$label শেয়ার / প্রিন্ট করুন"))
+                                    } catch (_: Exception) {
+                                        showMessage("PDF শেয়ার করার কোনো অ্যাপ পাওয়া যায়নি")
+                                    }
+                                },
                                 onSharePhoto = { uri, label ->
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/jpeg"
@@ -578,6 +598,16 @@ fun MainScreen(
                             )
                             AppTab.DEVICE -> DeviceScreen(
                                 deviceInfo = uiState.deviceInfo,
+                                hardwareTestResults = hardwareTestResults,
+                                onMarkHardwareTest = { id, status ->
+                                    hardwareTestResults = hardwareTestResults + (id to status)
+                                },
+                                onResetHardwareTests = {
+                                    hardwareTestResults = emptyMap()
+                                    showMessage("হার্ডওয়্যার টেস্ট ফলাফল রিসেট করা হয়েছে")
+                                },
+                                onLaunchFullscreenTest = { mode -> activeHardwareTest = mode },
+                                onFeedback = ::showMessage,
                                 onRefreshClick = {
                                     mainViewModel.refreshDeviceInfo()
                                     showMessage("ডিভাইসের তথ্য ও ডায়াগনস্টিক আপডেট হয়েছে")
@@ -588,7 +618,8 @@ fun MainScreen(
                                 onCopyText = { label, value, feedback ->
                                     copyToClipboard(label, value, feedback)
                                 },
-                                onOpenSettingsClick = ::openAboutPhoneSettings
+                                onOpenSettingsClick = ::openAboutPhoneSettings,
+                                onShareText = ::shareText
                             )
                         }
                     }
@@ -603,6 +634,25 @@ fun MainScreen(
             onDial999 = { openDialer("999") },
             onClose = { showThanaMap = false }
         )
+    }
+
+    activeHardwareTest?.let { testMode ->
+        when (testMode) {
+            FullscreenHardwareTest.SCREEN_COLOR -> ScreenColorTestOverlay(
+                onResult = { status ->
+                    hardwareTestResults = hardwareTestResults + (HardwareTestId.SCREEN_COLOR to status)
+                    activeHardwareTest = null
+                },
+                onClose = { activeHardwareTest = null }
+            )
+            FullscreenHardwareTest.TOUCH_GRID -> TouchGridTestOverlay(
+                onResult = { status ->
+                    hardwareTestResults = hardwareTestResults + (HardwareTestId.TOUCH_GRID to status)
+                    activeHardwareTest = null
+                },
+                onClose = { activeHardwareTest = null }
+            )
+        }
     }
 
     activeScanRequest?.let { (scanTitle, callback) ->

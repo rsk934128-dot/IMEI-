@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Save
@@ -86,6 +87,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.GdPdfGenerator
 import com.example.data.ImeiHistoryItem
 import com.example.data.ImeiValidator
 import com.example.data.PhoneRecord
@@ -128,6 +130,7 @@ fun VaultScreen(
     onDeleteRecord: (String) -> Unit,
     onCopyText: (String, String) -> Unit,
     onShareGdSummary: (String) -> Unit,
+    onSharePdf: (Uri, String) -> Unit,
     onSharePhoto: (Uri, String) -> Unit,
     onPhotoMessage: (String) -> Unit,
     onCheckHistoryItem: (String) -> Unit,
@@ -141,6 +144,7 @@ fun VaultScreen(
     var editingRecord by remember { mutableStateOf<PhoneRecord?>(null) }
     var recordToDelete by remember { mutableStateOf<PhoneRecord?>(null) }
     var photoVersion by remember { mutableIntStateOf(0) }
+    var generatingPdfRecordId by remember { mutableStateOf<String?>(null) }
     var viewingPhoto by remember { mutableStateOf<Triple<String, RecordPhotoKind, Bitmap>?>(null) }
 
     // Open editor prefilled if user tapped "রেকর্ডে সেভ করুন" from Checker / Box Match tab
@@ -230,6 +234,22 @@ fun VaultScreen(
                     onDeleteClick = { rec -> recordToDelete = rec },
                     onCopyImei = { imei -> onCopyText(imei, "IMEI নম্বর কপি করা হয়েছে") },
                     onShareGd = onShareGdSummary,
+                    generatingPdfRecordId = generatingPdfRecordId,
+                    onExportGdPdf = { rec ->
+                        if (generatingPdfRecordId == null) {
+                            generatingPdfRecordId = rec.id
+                            scope.launch {
+                                GdPdfGenerator.generateGdPdf(context, currentUserId, rec)
+                                    .onSuccess { uri ->
+                                        onSharePdf(uri, "GD রিপোর্ট - ${rec.deviceLabel}")
+                                    }
+                                    .onFailure {
+                                        onPhotoMessage("GD PDF তৈরি করা যায়নি। পুনরায় চেষ্টা করুন।")
+                                    }
+                                generatingPdfRecordId = null
+                            }
+                        }
+                    },
                     onViewPhoto = { recordId, kind ->
                         scope.launch {
                             val bmp = withContext(Dispatchers.IO) {
@@ -396,6 +416,8 @@ private fun RecordsListContent(
     onDeleteClick: (PhoneRecord) -> Unit,
     onCopyImei: (String) -> Unit,
     onShareGd: (String) -> Unit,
+    generatingPdfRecordId: String?,
+    onExportGdPdf: (PhoneRecord) -> Unit,
     onViewPhoto: (String, RecordPhotoKind) -> Unit
 ) {
     when (state) {
@@ -426,11 +448,13 @@ private fun RecordsListContent(
                             currentUserId = currentUserId,
                             photoVersion = photoVersion,
                             record = record,
+                            isGeneratingPdf = generatingPdfRecordId == record.id,
                             onEdit = { onEditClick(record) },
                             onToggleStatus = { onToggleStatus(record) },
                             onDelete = { onDeleteClick(record) },
                             onCopyImei = onCopyImei,
                             onShareGd = { onShareGd(record.toGdSummary()) },
+                            onExportGdPdf = { onExportGdPdf(record) },
                             onViewPhoto = { kind -> onViewPhoto(record.id, kind) }
                         )
                     }
@@ -445,11 +469,13 @@ private fun PhoneRecordCard(
     currentUserId: String,
     photoVersion: Int,
     record: PhoneRecord,
+    isGeneratingPdf: Boolean,
     onEdit: () -> Unit,
     onToggleStatus: () -> Unit,
     onDelete: () -> Unit,
     onCopyImei: (String) -> Unit,
     onShareGd: () -> Unit,
+    onExportGdPdf: () -> Unit,
     onViewPhoto: (RecordPhotoKind) -> Unit
 ) {
     val context = LocalContext.current
@@ -638,6 +664,25 @@ private fun PhoneRecordCard(
                 }
 
                 Row {
+                    IconButton(
+                        onClick = onExportGdPdf,
+                        enabled = !isGeneratingPdf,
+                        modifier = Modifier.testTag("export_gd_pdf_button")
+                    ) {
+                        if (isGeneratingPdf) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.PictureAsPdf,
+                                contentDescription = stringResource(R.string.cd_export_gd_pdf),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                     IconButton(onClick = onShareGd) {
                         Icon(
                             imageVector = Icons.Filled.Share,
