@@ -149,7 +149,8 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    onAuthCancelled: (String?) -> Unit = {}
+    onAuthCancelled: (String?) -> Unit = {},
+    useBottomSheetFallback: Boolean = false
 ) {
     if (FirebaseApp.getApps(context).isEmpty()) {
         onAuthError("Firebase কনফিগারেশন (google-services.json) পাওয়া যায়নি।")
@@ -168,10 +169,21 @@ fun onGoogleSignInClicked(
         return
     }
 
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
-        .build()
+    val request = if (useBottomSheetFallback) {
+        val option = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(clientId)
+            .setAutoSelectEnabled(false)
+            .build()
+        GetCredentialRequest.Builder()
+            .addCredentialOption(option)
+            .build()
+    } else {
+        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+        GetCredentialRequest.Builder()
+            .addCredentialOption(signInOption)
+            .build()
+    }
 
     scope.launch {
         try {
@@ -185,21 +197,20 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In cancelled or rejected: ${e.message}", e)
-            val detail = e.message?.trim().orEmpty()
-            val sha1Hint = getInstalledApkSha1(context)?.let { "\nAPK SHA-1: $it" }.orEmpty()
+            val detail = e.message?.trim().takeIf { !it.isNullOrEmpty() } ?: "No message"
             val looksLikeConfigError = detail.contains("developer", ignoreCase = true) ||
                 detail.contains("28444") ||
                 detail.contains("10:") ||
                 detail.contains("reauth", ignoreCase = true) ||
                 detail.contains("sha", ignoreCase = true)
             if (looksLikeConfigError) {
-                onAuthError("Google Sign-In কনফিগারেশন ত্রুটি ($detail)। নিচের SHA-1 টি Firebase Console-এ যোগ করুন।$sha1Hint")
+                onAuthError("Google Sign-In কনফিগারেশন ত্রুটি: $detail")
             } else {
-                onAuthCancelled("সাইন-ইন বাতিল হয়েছে বা Play Services অনুমোদন দেয়নি। আপনি নিজে বাতিল না করলে নিচের 'লগইনে সমস্যা হচ্ছে?' থেকে APK SHA-1 Firebase-এ যুক্ত আছে কি না মিলিয়ে নিন।")
+                onAuthCancelled("সাইন-ইন বাতিল হয়েছে বা Play Services অনুমোদন দেয়নি।\nকারণ: $detail")
             }
         } catch (e: NoCredentialException) {
             Log.e(AUTH_TAG, "No Google credential available", e)
-            onAuthError("এই ডিভাইসে কোনো Google অ্যাকাউন্ট পাওয়া যায়নি বা SHA-1 মিলেনি (${e.localizedMessage ?: "NoCredentialException"})।")
+            onAuthError("কোনো Google অ্যাকাউন্ট পাওয়া যায়নি বা SHA-1 মিলেনি (${e.localizedMessage ?: "NoCredentialException"})।")
         } catch (e: GetCredentialException) {
             Log.e(AUTH_TAG, "Credential Manager error: ${e.type}", e)
             onAuthError("Google Sign-In ব্যর্থ (${e.type}): ${e.localizedMessage ?: "অজানা ত্রুটি"}")

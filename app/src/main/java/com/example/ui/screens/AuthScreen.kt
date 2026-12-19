@@ -242,13 +242,52 @@ fun AuthScreen(
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = errorMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    Column(
                         modifier = Modifier.padding(14.dp),
-                        textAlign = TextAlign.Center
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            textAlign = TextAlign.Center
+                        )
+                        TextButton(
+                            onClick = {
+                                errorMessage = null
+                                isLoading = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                        showDiagnostics = true
+                                    },
+                                    onAuthCancelled = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                        showDiagnostics = true
+                                    },
+                                    useBottomSheetFallback = true
+                                )
+                            },
+                            enabled = !isLoading && !isCheckingSession,
+                            modifier = Modifier.testTag("google_sign_in_fallback_button")
+                        ) {
+                            Text(
+                                text = "বিকল্প পদ্ধতিতে সাইন-ইন চেষ্টা করুন",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
 
@@ -274,6 +313,7 @@ fun AuthScreen(
                         onAuthCancelled = { msg ->
                             isLoading = false
                             errorMessage = msg
+                            showDiagnostics = true
                         }
                     )
                 },
